@@ -7,6 +7,7 @@ purpose: Usa
 author: JP
 layer: Core
 complexity: 2
+requires: YYY
 created: 12-OCT-26
 ---
 
@@ -14,10 +15,10 @@ created: 12-OCT-26
 
 ## Abstract
 
-This RSKIP extends the RSKIP170 [1] peg-in instructions with version 2, adding P2WPKH, P2WSH and P2TR
-refund outputs and an optional `CODE_REQUIRED` flag. When the flag is set, the Bridge credits the
-destination only if it has code at registration; otherwise, it rejects the peg-in and attempts a
-Bitcoin refund.
+This RSKIP extends the RSKIP170 [1] peg-in instructions with version 2, adding P2WPKH, P2WSH and
+P2TR refund outputs and an optional `CODE_REQUIRED` flag. When the flag is set, the Bridge credits
+the destination only if it has code at registration; otherwise, it rejects the peg-in and attempts a
+Bitcoin refund under the refund rules of RSKIP YYY [7].
 
 ## Motivation
 
@@ -82,20 +83,17 @@ following steps, as in version 1:
 
 1. If `CODE_REQUIRED` is clear, credit the peg-in as in version 1.
 2. If `CODE_REQUIRED` is set and the destination has code, credit the peg-in.
-3. Otherwise, reject the peg-in with reason `PEGIN_DESTINATION_HAS_NO_CODE` (`6`):
-   - If the deposit pays both live federations, classify it as unrefundable.
-   - Otherwise, build a rejection release paying the payload's refund output. If the deposit cannot
-     cover the fee, the refund after the fee is below its output type's dust limit, or the release
-     exceeds the builder's size limit, classify the deposit as unrefundable.
+3. Otherwise, reject the peg-in with reason `PEGIN_DESTINATION_HAS_NO_CODE` (`6`) and apply the
+   refund outcomes of RSKIP YYY [7], with the payload's refund output as the refund address. Either
+   a rejection release is queued, or the deposit is unrefundable because it pays both live
+   federations or the release cannot be constructed.
 
-A live federation is one whose address the Bridge accepts deposits to at registration: the active
-federation and, during a federation change, the retiring federation. The two-federation restriction
-does not affect a deposit paying only one of them.
-
-Every completed outcome of step 3 marks the deposit as processed, whether a refund is queued or
-the deposit is unrefundable. This applies regardless of RSKIP459 or RSKIP551 [3]. The destination
-must never be credited for that deposit, even if code appears later or the queued refund fails.
-An unrefundable deposit is not retried for a refund.
+Every completed outcome of step 3 marks the deposit as processed, whether a refund is queued or the
+deposit is unrefundable. This applies regardless of RSKIP459 or RSKIP551 [3], and takes precedence
+over RSKIP YYY, which leaves unrefundable deposits unprocessed. The destination must never be
+credited for that deposit, even if code appears later or the queued refund fails. An unrefundable
+deposit is not retried for a refund. Implementations should test this with RSKIP YYY active: its
+reasons `4`, `5` and `6` on a flagged rejection must leave the deposit processed.
 
 Other failures, such as failure to read the federation's unspent outputs, are node faults: the call
 fails and leaves the deposit unprocessed so that registration can be retried. Step 3 emits events
@@ -121,13 +119,8 @@ in order for step 3:
 | Deposit pays both live federations | `rejected_pegin` (`6`), then `unrefundable_pegin` (`4` or `5`) |
 | Refund cannot be constructed | `rejected_pegin` (`6`), then `unrefundable_pegin` (`6`) |
 
-For `unrefundable_pegin`, reason `4` remains `OUTPUTS_SENT_TO_DIFFERENT_TYPES_OF_FEDS`.
-RSKIP YYY [7] defines the two additional reasons reused here:
-
-- `OUTPUTS_SENT_TO_DIFFERENT_FEDS` (`5`): both live federations receive outputs and have the same format;
-- `REFUND_RELEASE_NOT_BUILT` (`6`): the rejection release cannot be constructed.
-
-Event signatures remain unchanged. A credited peg-in does not use the refund output for a refund.
+The `unrefundable_pegin` reasons `4`, `5` and `6` are those of RSKIP YYY [7]. Event signatures
+remain unchanged. A credited peg-in does not use the refund output for a refund.
 
 ## Rationale
 
@@ -141,8 +134,7 @@ interface. Rejection must be final: otherwise, whoever constructs the deposit co
 failure, deploy code later and obtain an unconditional credit. Unlike RSKIP551, this requires a
 processed-deposit storage entry even when no refund can be built.
 
-Deposits to two federations are not refunded because signing a combined release depends on their
-membership, formats and signing order [7]. The normal signing delay is retained because a Rootstock
+The normal signing delay is retained because a Rootstock
 reorganisation can replay registration in a state with a different code-presence result.
 
 ## Backwards compatibility
@@ -156,14 +148,9 @@ activation before emitting version 2. A deposit refunded before activation remai
 one left unrefundable under RSKIP551 may be registered again after activation under the new rules.
 Event consumers must accept the additional reason values.
 
-Existing release and federation rules continue to apply as upgraded. In particular, Cardamom
-(RSKIP694 [9]) introduces:
-
-- RSKIP378: a builder limit of 90,000 estimated signed vbytes. For P2SH-P2WSH federations this
-  prevents releases exceeding Bitcoin's standard size; the estimate does not provide the same
-  bound for legacy P2SH federations.
-- RSKIP455: a period with two live federations lasting at least 10,585 mainnet blocks, with no fixed end.
-- RSKIP559: confirmation of queued releases one at a time, making the 4,000-block wait a minimum.
+Existing release and federation rules continue to apply as upgraded. RSKIP YYY covers the effect of
+Cardamom (RSKIP694 [9]) on refund construction and on the two-federation period. Cardamom's RSKIP559
+also confirms queued releases one at a time, making the 4,000-block wait a minimum.
 
 ## Security considerations
 
@@ -172,13 +159,14 @@ payer's request has been fulfilled. This assumption has not been tested. A proto
 must enforce fulfilment before deployment, prevent destination reuse for another request, keep the
 code until registration and prevent the destination's owner from adding or removing code at will.
 Anyone may register a deposit after 100 Bitcoin confirmations on mainnet. The protocol must refuse
-fulfilment once the Bridge reports the deposit as processed, to prevent both fulfilment and a refund.
+fulfilment once the Bridge reports the deposit as processed, to prevent both fulfilment and a
+refund.
 
-An unrefundable rejected deposit stays with the federation, issues no rBTC and has no recovery
-defined by this RSKIP. Existing minimum-value rules also leave deposits with a below-minimum
-federation output unrefundable. A queued refund may fail to confirm, including if its signed size
-exceeds Bitcoin relay limits. Wallets should reject flagged deposits paying multiple federation
-addresses, using more than a few federation outputs or having a value close to the minimum.
+An unrefundable flagged deposit stays with the federation and, unlike other deposits under RSKIP
+YYY, cannot be registered again for a refund. Existing minimum-value rules also leave deposits with
+a below-minimum federation output unrefundable. Wallets should reject flagged deposits paying
+multiple federation addresses, using more than a few federation outputs or having a value close to
+the minimum.
 
 Users must verify the refund output with trusted software. A wallet must not use a live federation's
 script as the refund output: the returned funds would remain with the federation in an output the
@@ -218,14 +206,12 @@ Two questions remain open:
 
 [6] [RSKIP545](https://github.com/rsksmart/RSKIPs/blob/master/IPs/RSKIP545.md): Set Code for EOAs (Draft)
 
-[7] [RSKIP YYY](https://github.com/jurajpiar/RSKIPs/pull/5): Peg-in refunds, report a refund that cannot be built (Draft)
+[7] [RSKIP YYY](https://github.com/jurajpiar/RSKIPs/pull/5): Peg-in refunds, construction failures and deposits to two federations (Draft)
 
 [8] [RSKIP ZZZ](https://github.com/jurajpiar/RSKIPs/pull/4): Peg-in version 2, refund to the deposit's change output (Draft)
 
 [9] [RSKIP694](https://github.com/rsksmart/RSKIPs/blob/master/IPs/RSKIP694.md): Network Upgrade: Cardamom (Draft),
-with [RSKIP378](https://github.com/rsksmart/RSKIPs/blob/master/IPs/RSKIP378.md),
-[RSKIP455](https://github.com/rsksmart/RSKIPs/blob/master/IPs/RSKIP455.md) and
-[RSKIP559](https://github.com/rsksmart/RSKIPs/blob/master/IPs/RSKIP559.md)
+with [RSKIP559](https://github.com/rsksmart/RSKIPs/blob/master/IPs/RSKIP559.md)
 
 [10] [rskj VETIVER-9.0.4](https://github.com/rsksmart/rskj/tree/VETIVER-9.0.4):
 `PegUtils.evaluatePegin`, `BridgeSupport.registerPegIn`, `ReleaseTransactionBuilder`, `BtcLockSenderProvider`
