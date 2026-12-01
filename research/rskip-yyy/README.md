@@ -1,6 +1,6 @@
 # Research material for RSKIP YYY
 
-Companion to the draft "Peg-in refunds: report a refund that cannot be built"
+Companion to the draft "Peg-in refunds: construction failures and deposits to two federations"
 ([pull request 5](https://github.com/jurajpiar/RSKIPs/pull/5)). This folder lives on the `research`
 branch of the fork and is not proposed upstream. It holds the measurements behind the draft: fee and
 size thresholds, signed sizes, the signing results for two federations, and the fee history.

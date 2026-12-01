@@ -329,7 +329,7 @@ Not Conforming With CALL Semantics;
 [RSKIP545](https://github.com/rsksmart/RSKIPs/blob/master/IPs/RSKIP545.md): Set Code for EOAs
 (Draft)
 
-[9] Peg-in refunds: report a refund that cannot be built (Draft), branch
+[9] Peg-in refunds: construction failures and deposits to two federations (Draft), branch
 [`rejection-release-failures`](https://github.com/jurajpiar/RSKIPs/tree/rejection-release-failures)
 of jurajpiar/RSKIPs
 
