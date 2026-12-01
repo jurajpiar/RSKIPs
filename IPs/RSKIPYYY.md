@@ -16,13 +16,12 @@ created: 23-NOV-26
 
 This RSKIP adds failure reporting and retry handling for rejected peg-ins whose refund cannot be
 constructed. It also prevents refund construction for deposits paying both live federations. These
-deposits remain unprocessed and may be registered again, except where RSKIP XXX [1] requires a final
-rejection for `CODE_REQUIRED` peg-ins. The rules apply to every peg-in version.
+deposits remain unprocessed and may be registered again. The rules apply to every peg-in version.
 
 ## Motivation
 
 In rskj 9.0.4, a failed refund build leaves the deposit marked as processed and emits only
-`rejected_pegin` [4]. No event reports the construction failure, and registration cannot be retried
+`rejected_pegin` [3]. No event reports the construction failure, and registration cannot be retried
 after conditions improve, such as a fall in the fee.
 
 A refund spending outputs to two federations also depends on their membership, script formats and
@@ -43,9 +42,9 @@ it attempts construction under the existing rules. Construction fails if the dep
 the fee, the refund after the fee is below its output type's dust limit, or the release exceeds the
 builder's size limit.
 
-For the following outcomes, emit the RSKIP181 [2] events `rejected_pegin` first, followed by
+For the following outcomes, emit the RSKIP181 [1] events `rejected_pegin` first, followed by
 `unrefundable_pegin` with the specified reason. Queue no release and leave the deposit unprocessed
-under RSKIP551 [3], subject to the `CODE_REQUIRED` exception below.
+under RSKIP551 [2].
 
 | Outcome | `unrefundable_pegin` reason | Status of reason |
 | --- | --- | --- |
@@ -57,10 +56,6 @@ A federation's format is its address script format, such as legacy P2SH or P2SH-
 two-federation check precedes construction and applies to every rejected peg-in with a refund
 address. Deposits paying only one federation, including only the retiring federation, are unaffected
 by that restriction. Event signatures remain unchanged.
-
-**`CODE_REQUIRED` exception.** RSKIP XXX takes precedence for its flagged rejections. It uses the
-same reasons `4`, `5` and `6`, but marks those deposits as processed even when no refund is built.
-They cannot be retried and credited after code appears at the destination.
 
 A node fault, such as a failure to read the federation's unspent outputs, is not a construction
 failure and must not be reported with `REFUND_RELEASE_NOT_BUILT`.
@@ -79,12 +74,11 @@ not guarantee recovery.
 ## Rationale
 
 Leaving an unrefundable deposit unprocessed follows RSKIP551 and permits a later refund without
-adding retry state. The `CODE_REQUIRED` exception preserves the final rejection required by
-RSKIP XXX.
+adding retry state.
 
 The two-federation restriction covers both script formats because matching formats alone do not
 ensure that the combined release can be signed correctly. Federations with identical member keys
-and the same format share an address under rskj 9.0.4's network constants [4], so a deposit cannot
+and the same format share an address under rskj 9.0.4's network constants [3], so a deposit cannot
 pay them separately. This case therefore needs no exception. Identical keys with different formats
 do not provide the same guarantee.
 
@@ -98,14 +92,14 @@ retain their behaviour, unless they pay both live federations. Event consumers m
 
 Relative to rskj 9.0.4:
 
-- Failed refund construction emits reason `6` and leaves the deposit unprocessed, subject to the
-  `CODE_REQUIRED` exception, instead of marking it as processed without a failure event.
+- Failed refund construction emits reason `6` and leaves the deposit unprocessed, instead of marking
+  it as processed without a failure event.
 - The two-federation restriction extends beyond peg-ins without instructions from multisig senders.
   A P2SH multisig deposit paying same-format federations currently enters the refund-construction
   path; it will instead produce reason `5`. A malformed payload with a sender-derived refund address
   paying different-format federations also currently enters that path; it will produce reason `4`.
 
-Existing federation and builder rules continue to apply as upgraded. Cardamom (RSKIP694 [5]) adds:
+Existing federation and builder rules continue to apply as upgraded. Cardamom (RSKIP694 [4]) adds:
 
 - **RSKIP378:** a construction limit of 90,000 estimated signed vbytes. Exceeding it produces reason
   `6`. The estimate bounds signed size for P2SH-P2WSH federations, but applies a witness discount
@@ -131,8 +125,8 @@ Existing federation and builder rules continue to apply as upgraded. Cardamom (R
 
 ## Implementation status
 
-No implementation of this RSKIP exists. Experiments in the RSKIP XXX proof of concept on rskj
-VETIVER-9.0.4 provide the [fee, size and two-federation signing results](https://github.com/jurajpiar/rskj/tree/15d5bc397ba0f33a78c046fa99baad0fda9e94a3).
+No implementation of this RSKIP exists. Experiments on a fork of rskj VETIVER-9.0.4 provide the
+[fee, size and two-federation signing results](https://github.com/jurajpiar/rskj/tree/15d5bc397ba0f33a78c046fa99baad0fda9e94a3).
 A separate [experiment](https://github.com/jurajpiar/rskj/commit/7c4618d950a8118de050fd48f0ff74f8f4a812de)
 covers registration after a federation change. The [companion material](https://github.com/jurajpiar/RSKIPs/tree/155fbf59dbd19ef73d5411d0aa188467072cd201/research/rskip-yyy)
 records the evidence, method and limits; the complete retry across a federation change has not
@@ -156,9 +150,6 @@ been implemented or tested.
   refund, expect a release spending only outputs to the active federation and a processed deposit.
 - **One federation:** a rejected deposit paying only the retiring federation can still queue a
   refund under the existing construction rules.
-- **Combined activation:** with RSKIP XXX active, test `CODE_REQUIRED` rejections for both
-  two-federation formats and for construction failure. Reasons `4`, `5` and `6` must leave the
-  deposit processed; registration after code deployment must have no effect.
 - **Activation boundary:** a failed build before activation retains the old event and processing
   behaviour. Deposits already marked as processed are not reopened after activation.
 
@@ -171,18 +162,15 @@ been implemented or tested.
 
 ## References
 
-[1] [RSKIP XXX](https://github.com/jurajpiar/RSKIPs/pull/1): Peg-in version 2, refund output types
-and a code-required flag (Draft)
+[1] [RSKIP181](https://github.com/rsksmart/RSKIPs/blob/master/IPs/RSKIP181.md): Peg-in rejection events
 
-[2] [RSKIP181](https://github.com/rsksmart/RSKIPs/blob/master/IPs/RSKIP181.md): Peg-in rejection events
+[2] [RSKIP551](https://github.com/rsksmart/RSKIPs/blob/master/IPs/RSKIP551.md): Deprecate RSKIP459
 
-[3] [RSKIP551](https://github.com/rsksmart/RSKIPs/blob/master/IPs/RSKIP551.md): Deprecate RSKIP459
-
-[4] [rskj VETIVER-9.0.4](https://github.com/rsksmart/rskj/tree/VETIVER-9.0.4):
+[3] [rskj VETIVER-9.0.4](https://github.com/rsksmart/rskj/tree/VETIVER-9.0.4):
 `BridgeSupport.handleRefundablePegin`, `BridgeSupport.generateRejectionReleaseFromFederation`,
 `ReleaseTransactionBuilder`, `FederationMainNetConstants`
 
-[5] [RSKIP694](https://github.com/rsksmart/RSKIPs/blob/master/IPs/RSKIP694.md): Network Upgrade:
+[4] [RSKIP694](https://github.com/rsksmart/RSKIPs/blob/master/IPs/RSKIP694.md): Network Upgrade:
 Cardamom (Draft), with [RSKIP378](https://github.com/rsksmart/RSKIPs/blob/master/IPs/RSKIP378.md)
 and [RSKIP455](https://github.com/rsksmart/RSKIPs/blob/master/IPs/RSKIP455.md)
 
