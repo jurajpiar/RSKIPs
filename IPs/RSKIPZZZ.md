@@ -34,16 +34,10 @@ demonstrated.
 ### Flag and payload
 
 Bit 1 of the version-2 flags byte is `REFUND_TO_CHANGE`. Bit 0 remains `CODE_REQUIRED`; bits 2 to 7
-are reserved and must be zero. Valid combinations are:
-
-| Flags | Payload lengths (bytes) | Refund field or destination |
-| --- | --- | --- |
-| `00` | 26, 47 or 59 | Optional payload refund field, as in RSKIP XXX |
-| `01` | 47 or 59 | Payload refund field |
-| `03` | 26 | Change script; no payload refund field |
-
-Lengths exclude `OP_RETURN` and the push opcode. All other combinations are parse failures,
-including flags `02` and flags `03` with a refund field. All other payload rules of RSKIP XXX apply.
+are reserved and must be zero. This RSKIP adds one valid combination to those of RSKIP XXX: flags
+`03` with a 26-byte payload, which carries no refund field and selects the change script. Flags
+`02`, and flags `03` with a refund field, are parse failures. All other payload rules of RSKIP XXX
+apply.
 
 ### Selecting the change output
 
@@ -71,16 +65,14 @@ refund construction, event order and finality, remain unchanged.
 If no change output is found:
 
 1. A destination with code is credited.
-2. Otherwise, if the deposit pays both live federations, emit `rejected_pegin` (`6`), then
-   `unrefundable_pegin` (`4` or `5`), as in RSKIP XXX.
-3. Otherwise, emit `rejected_pegin` (`6`, `PEGIN_DESTINATION_HAS_NO_CODE`), then
-   `unrefundable_pegin` (`7`, `NO_CHANGE_OUTPUT`).
+2. Otherwise, emit `rejected_pegin` (`6`, `PEGIN_DESTINATION_HAS_NO_CODE`), then
+   `unrefundable_pegin` (`7`, `NO_CHANGE_OUTPUT`). If the deposit pays both live federations, the
+   two-federation outcome of RSKIP XXX applies instead.
 
-Cases 2 and 3 build no release and mark the deposit as processed, including when RSKIP551 is active.
-The Powpeg node must not omit a flagged deposit because it has no change output.
+Case 2 builds no release and marks the deposit as processed, as RSKIP XXX requires for a flagged
+rejection. Its rule for the Powpeg node also covers a flagged deposit without a change output.
 
-`NO_CHANGE_OUTPUT` (`7`) is a new reason for `unrefundable_pegin` [2]. The two-federation reasons
-take precedence over it. No event signatures change.
+`NO_CHANGE_OUTPUT` (`7`) is a new reason for `unrefundable_pegin` [2]. No event signatures change.
 
 ### Composer and signer requirements
 
@@ -101,8 +93,8 @@ does not enforce these ownership and signing requirements.
 
 ## Rationale
 
-A compatible device can verify declared change without displaying it and present undeclared
-outputs as recipients. This makes the refund destination verifiable through the device's output checks,
+A compatible device can verify declared change without displaying it and present undeclared outputs
+as recipients. This makes the refund destination verifiable through the device's output checks,
 provided the payer also verifies the refund mode.
 
 A missing change output does not invalidate the payload, so a destination with code can still be
@@ -119,8 +111,8 @@ This is a hard fork requiring all full nodes to update. It must not activate bef
 Before activation, flags `03` set a reserved bit and follow RSKIP XXX's parse-failure handling.
 Wallets must not use the flag before activation.
 
-Under RSKIP455 [3], part of Cardamom, the retiring federation remains live for at least 10,585 mainnet
-blocks, with no fixed end. Its outputs are excluded throughout that period.
+Outputs to a retiring federation are excluded for as long as it remains live. Under RSKIP455 [3],
+part of Cardamom, that period has no fixed end.
 
 ## Security considerations
 
@@ -158,8 +150,6 @@ contains the mainnet survey, loss model and emulator trial. Hardware validation 
 - **Missing change:** zero remaining outputs, multiple outputs or one unsupported script still
   allow credit to a destination with code. Without code, emit reasons `6`, then `7`, and mark the
   deposit as processed, except when both live federations receive outputs.
-- **Two federations:** without destination code, emit rejection reason `6`, then unrefundable
-  reason `4` or `5`, including when no change output exists. Mark the deposit as processed.
 - **Retired federation:** its output remains a candidate; another remaining output prevents
   selection. If selected, its script is used for a refund when the destination has no code and
   construction succeeds.
